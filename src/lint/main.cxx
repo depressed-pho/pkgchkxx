@@ -2,6 +2,7 @@
 #include <iostream>
 
 #include <pkgxx/pkgname.hxx>
+#include <pkgxx/rusage.hxx>
 #include <pkgxx/varcache.hxx>
 #include <thread>
 #include <unistd.h>
@@ -64,10 +65,14 @@ int main(int argc, char* argv[]) {
                     return lint::lintdb{*opts.import_db};
                 }
                 else {
-                    return lint::lintdb{
+                    pkgxx::rusage const ru0;
+                    auto const db = lint::lintdb{
                         env.PKGSRCDIR.get(),
                         env.all_pkgpaths.get(),
                         "concurrency"_na = env.opts.concurrency};
+                    pkgxx::rusage const ru1;
+                    env.verbose() << (ru1 - ru0) << std::endl;
+                    return db;
                 }
             });
 
