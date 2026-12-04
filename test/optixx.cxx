@@ -63,6 +63,19 @@ test_short_option_separated(pkgxx::tap& tap) {
 }
 
 static void
+test_optional_omitted(pkgxx::tap& tap) {
+    std::optional<std::string> s;
+
+    optixx::options opts;
+    opts.add(optixx::option<std::string>{"s"}.store_to(s));
+
+    char const* const argv[] = {"prog"};
+    opts.parse(1, argv);
+
+    tap.is_deeply(s, decltype(s){}, "omitted -s");
+}
+
+static void
 test_implicit_omitted(pkgxx::tap& tap) {
     bool flag;
     int num;
@@ -187,6 +200,7 @@ int main() {
         test_long_option(tap);
         test_short_option_packed(tap);
         test_short_option_separated(tap);
+        test_optional_omitted(tap);
         test_implicit_omitted(tap);
         test_implicit_specified(tap);
         test_default_omitted(tap);

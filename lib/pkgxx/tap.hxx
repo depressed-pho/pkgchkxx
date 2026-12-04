@@ -11,6 +11,15 @@
 namespace pkgxx {
     namespace detail {
         template <typename>
+        struct is_optional: std::false_type {};
+
+        template <typename T>
+        struct is_optional<std::optional<T>>: std::true_type {};
+
+        template <typename T>
+        constexpr bool is_optional_v = is_optional<T>::value;
+
+        template <typename>
         struct is_sequence: std::false_type {};
 
         template <typename T, typename Allocator>
@@ -110,7 +119,34 @@ namespace pkgxx {
     template <typename T0, typename T1>
     void
     tap::is_deeply(T0 const& got, T1 const& expected, name_t const& name) {
-        if constexpr (detail::is_sequence_v<T0>) {
+        if constexpr (detail::is_optional_v<T0>) {
+            static_assert(detail::is_optional_v<T1>);
+            if (got.has_value()) {
+                if (expected.has_value()) {
+                    is(*got, *expected, name);
+                }
+                else {
+                    fail(name);
+
+                    std::ostringstream ss;
+                    ss << "Expected std::nullopt but got " << detail::show(*got);
+                    diag(ss.str());
+                }
+            }
+            else {
+                if (expected.has_value()) {
+                    fail(name);
+
+                    std::ostringstream ss;
+                    ss << "Expected " << detail::show(*expected) << " but got std::nullopt";
+                    diag(ss.str());
+                }
+                else {
+                    pass(name);
+                }
+            }
+        }
+        else if constexpr (detail::is_sequence_v<T0>) {
             static_assert(detail::is_sequence_v<T1>);
             for (typename T0::size_type i = 0; i < got.size(); i++) {
                 if (i >= expected.size()) {

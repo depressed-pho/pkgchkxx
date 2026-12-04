@@ -177,7 +177,8 @@ namespace optixx {
                         variable = *value;
                     }
                     else {
-                        variable = ValueT{};
+                        // Default-initialise the variable to clear it.
+                        variable = T{};
                     }
                 };
             return static_cast<Derived&&>(*this);
