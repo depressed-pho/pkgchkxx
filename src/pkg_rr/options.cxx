@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <pkgxx/config.h>
 #include <pkgxx/shell_args.hxx>
 #include <pkgxx/string_algo.hxx>
 #include <sstream>
@@ -54,83 +55,63 @@ namespace {
 
 namespace pkg_rr {
     options::options(int argc, char* const argv[])
-        : _progname{argv[0]}
-        , _op{"Allowed options"} {
+        : verbose{0} {
 
-        _op.add<popl::Switch>("h", "", "Print this help", &help);
-        _op.add<popl::Switch>("B", "", "Force exact pkg match - check \"Build version\"", &check_build_version);
-        _op.add<popl::Switch>("F", "", "Fetch sources (including depends) only, don't build", &just_fetch);
-        _op.add<popl::Value<pkgxx::positive<unsigned>>>(
-            "j", "", "Parallelize certain operations with a given concurrency",
-            std::max(1u, std::thread::hardware_concurrency()),
-            &concurrency);
-        _op.add<popl::Switch>("k", "", "Keep running, even on error", &continue_on_errors);
-        _op.add<popl::Switch>("n", "", "Display actions to be taken but don't actuall run them", &dry_run);
-        _op.add<popl::Switch>("r", "", "Just replace, don't create binary packages", &just_replace);
-        _op.add<popl::Switch>("s", "", "Replace even if the ABIs are still compatible (\"strict\")", &strict);
-        _op.add<popl::Switch>("u", "", "Check for mismatched packages and mark them as so", &check_for_updates);
-        auto v = _op.add<popl::Switch>("v", "", "Be verbose");
-        auto D = _op.add<popl::Value<var_def>>("D", "", "Pass given variables and values to make(1)");
-        auto L = _op.add<popl::Value<fs::path>>("L", "", "Log to path ({PATH}/{pkgdir}/{pkg})");
-        auto X = _op.add<popl::Value<excludes>>("X", "", "Packages to exclude from being rebuilt");
-        auto x = _op.add<popl::Value<excludes>>("x", "", "Packages to exclude from mismatch check");
-        _op.parse(argc, argv);
-
-        verbose = static_cast<unsigned>(v->count());
-
-        make_vars["IN_PKG_ROLLING_REPLACE"] = "1";
-        for (std::size_t i = 0; i < D->count(); i++) {
-            make_vars.insert(D->value(i));
-        }
-
-        if (L->is_set()) {
-            log_dir = L->value();
-        }
-
-        if (X->is_set()) {
-            no_rebuild = X->value();
-        }
-
-        if (x->is_set()) {
-            no_check = x->value();
-        }
-
-        if (auto const& unknowns = _op.unknown_options(); !unknowns.empty()) {
-            throw std::runtime_error{
-                "unknown options: " + pkgxx::shell_args(unknowns).string()};
-        }
-
-        if (auto const& non_opts = _op.non_option_args(); !non_opts.empty()) {
-            throw std::runtime_error{
-                "unknown arguments: " + pkgxx::shell_args(non_opts).string()};
-        }
+        _opts.add(optixx::flag{"h"}.store_to(help).help("Print this help"));
+        _opts.add(optixx::flag{"B"}.store_to(check_build_version).help("Force exact pkg match - check \"Build version\""));
+        _opts.add(optixx::flag{"F"}.store_to(just_fetch).help("Fetch sources (including depends) only, don't build"));
+        _opts.add(optixx::option<pkgxx::positive<unsigned>>{"j", "NUM"}
+                  .store_to(concurrency)
+                  .default_val(std::max(1u, std::thread::hardware_concurrency()))
+                  .help("Parallelize certain operations with a given concurrency"));
+        _opts.add(optixx::flag{"k"}.store_to(continue_on_errors).help("Keep running, even on error"));
+        _opts.add(optixx::flag{"n"}.store_to(dry_run).help("Display actions to be taken but don't actuall run them"));
+        _opts.add(optixx::flag{"r"}.store_to(just_replace).help("Just replace, don't create binary packages"));
+        _opts.add(optixx::flag{"s"}.store_to(strict).help("Replace even if the ABIs are still compatible (\"strict\")"));
+        _opts.add(optixx::flag{"u"}.store_to(check_for_updates).help("Check for mismatched packages and mark them as so"));
+        _opts.add(optixx::flag{"v"}
+                  .callback([&]() { verbose++; })
+                  .help("Be verbose"));
+        _opts.add(optixx::option<var_def>{"D", "VARIABLE=VALUE"}
+                  .callback([&](auto const& def) {
+                      make_vars.insert(def);
+                  })
+                  .help("Pass given variables and values to make(1)"));
+        _opts.add(optixx::option<fs::path>{"L", "PATH"}
+                  .store_to(log_dir)
+                  .help("Log to path ({PATH}/{pkgdir}/{pkg})"));
+        _opts.add(optixx::option<excludes>{"X", "PKGS"}
+                  .store_to(no_rebuild)
+                  .help("Packages to exclude from being rebuilt"));
+        _opts.add(optixx::option<excludes>{"x", "PKGS"}
+                  .store_to(no_check)
+                  .help("Packages to exclude from mismatch check"));
+        _opts.parse(argc, argv);
     }
 
     void
-    options::usage() {
-        auto const& progbase = _progname.filename().string();
-        std::cout
-            << "Usage: " << progbase << " [opts]" << std::endl
+    options::usage(std::ostream& out) const {
+        auto const& progname = _opts.progname();
+        auto const& make     = fs::path{CFG_BMAKE}.filename().string();
+        out << _opts << std::endl
             << std::endl
-            << _op.help()
+            << progname << " does `" << make << " replace' on one package at a time, tsorting the" << std::endl
+            << "the packages being replaced according to their interdependencies," << std::endl
+            << "which avoids most duplicate rebuilds." << std::endl
             << std::endl
-            << progbase << " does `make replace' on one package at a time," << std::endl
-            << "tsorting the packages being replaced according to their" << std::endl
-            << "interdependencies, which avoids most duplicate rebuilds." << std::endl
+            << progname << " can be used in one of two ways:" << std::endl
             << std::endl
-            << progbase << " can be used in one of two ways:" << std::endl
-            << std::endl
-            << "    - `make replace' is unsafe in that, if the replaced package's ABI" << std::endl
+            << "    - `" << make << " replace' is unsafe in that, if the replaced package's ABI" << std::endl
             << "      changes, its dependent packages may break.  If this happens, run" << std::endl
-            << "      `" << progbase << "' (no arguments) to rebuild them against the" << std::endl
+            << "      `" << progname << "' (no arguments) to rebuild them against the" << std::endl
             << "      new version." << std::endl
             << std::endl
-            << "    - `pkg_chk -u' will delete all your mismatched packages (where the" << std::endl
+            << "    - `pkgchkxx -u' will delete all your mismatched packages (where the" << std::endl
             << "      package version does not match the pkgsrc version), then reinstall" << std::endl
             << "      them one at a time, leaving you without those packages in the" << std::endl
-            << "      meantime.  `" << progbase << " -u' will instead upgrade them in" << std::endl
+            << "      meantime.  `" << progname << " -u' will instead upgrade them in" << std::endl
             << "      place, allowing you to keep using your system in the meantime" << std::endl
-            << "      (maybe...if you're lucky...because " << progbase << " replaces" << std::endl
+            << "      (maybe...if you're lucky...because " << progname << " replaces" << std::endl
             << "      the \"deepest\" dependency first, things could still break if that" << std::endl
             << "      happens to be a fundamental library whose ABI has changed)." << std::endl;
     }

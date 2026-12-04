@@ -2,12 +2,12 @@
 
 #include <filesystem>
 #include <optional>
+#include <ostream>
 #include <pkgxx/numeral.hxx>
-#include <popl.hpp>
+#include <optixx/optixx.hxx>
 
 namespace lint {
     struct options {
-        /// Throws \c popl::invalid_option on failure.
         options(int argc, char* const argv[]);
 
         // General
@@ -28,10 +28,11 @@ namespace lint {
         bool list_makefiles;                            // -L
 
         // Does *not* exit the program.
-        void usage() const;
+        void usage(std::ostream& out) const {
+            out << _opts << std::endl;
+        }
 
     private:
-        std::filesystem::path _progname;
-        popl::OptionParser _op;
+        optixx::options _opts;
     };
 }

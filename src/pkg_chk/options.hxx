@@ -4,8 +4,9 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <optixx/optixx.hxx>
+#include <ostream>
 #include <pkgxx/numeral.hxx>
-#include <popl.hpp>
 #include <set>
 #include <string>
 
@@ -22,7 +23,6 @@ namespace pkg_chk {
     };
 
     struct options {
-        /// Throws \c popl::invalid_option on failure.
         options(int argc, char* const argv[]);
 
         pkg_chk::mode mode;
@@ -47,10 +47,9 @@ namespace pkg_chk {
         bool verbose;                                          // -v
 
         // Does *not* exit the program.
-        void usage();
+        void usage(std::ostream& out) const;
 
     private:
-        std::filesystem::path _progname;
-        popl::OptionParser _op;
+        optixx::options _opts;
     };
 }

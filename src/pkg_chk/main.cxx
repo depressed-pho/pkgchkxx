@@ -571,7 +571,7 @@ int main(int argc, char* argv[]) {
             break;
 
         case pkg_chk::mode::HELP:
-            opts.usage();
+            opts.usage(std::cout);
             return 0;
 
         case pkg_chk::mode::LIST_BIN_PKGS:

@@ -9,70 +9,58 @@
 namespace fs = std::filesystem;
 
 namespace lint {
-    options::options(int argc, char* const argv[])
-        : _progname{argv[0]}
-        , _op{"Allowed options"} {
-
+    options::options(int argc, char* const argv[]) {
         auto const default_database_file =
             pkgxx::XDG_STATE_HOME() / "lintpkgxx.db";
 
-        // General
-        _op.add<popl::Switch>("h", "", "Print this help (see lintpkgxx(1) for more information", &help);
-        _op.add<popl::Value<pkgxx::positive<unsigned>>>(
-            "j", "", "Parallelize certain operations with a given concurrency",
-            std::max(1u, std::thread::hardware_concurrency()),
-            &concurrency);
-        _op.add<popl::Switch>("v", "", "Be verbose", &verbose);
+        auto const is_non_empty = [](std::filesystem::path const& path) {
+            return !path.empty();
+        };
 
-        // Makefile
-        _op.add<popl::Switch>("B", "", "List packages marked as 'BROKEN'", &list_broken);
-        auto D = _op.add<popl::Switch, popl::Attribute::hidden>(
-            "D", "", "Debug makefile and glob parsing");
+        auto& gen = _opts.add(optixx::group{"General options"});
+        gen.add(optixx::flag{"h"}.store_to(help).help("Print this help. See lintpkgxx(1) for more information"));
+        gen.add(optixx::option<pkgxx::positive<unsigned>>{"j", "NUM"}
+                .store_to(concurrency)
+                .default_val(std::max(1u, std::thread::hardware_concurrency()))
+                .help("Parallelize certain operations with a given concurrency"));
+        gen.add(optixx::flag{"v"}.store_to(verbose).help("Be verbose"));
 
-        // Misc
-        auto E = _op.add<popl::Implicit<fs::path>>(
-            "E", "", "Export the internal pkgsrc database to file", default_database_file);
-        _op.add<popl::Switch, popl::Attribute::hidden>("", "xml", "", &export_as_xml);
-        auto I = _op.add<popl::Implicit<fs::path>>(
-            "I", "", "Import the internal pkgsrc database from file", default_database_file);
+        auto& mak = _opts.add(optixx::group{"Makefile options"});
+        mak.add(optixx::flag{"B"}.store_to(list_broken).help("List packages marked as 'BROKEN'"));
 
-        // Modifiers
-        auto P = _op.add<popl::Value<fs::path>>("P", "", "Set PKGSRCDIR");
-        _op.add<popl::Switch>("L", "", "List each Makefile when scanned", &list_makefiles);
+        auto& misc = _opts.add(optixx::group{"Miscellanious"});
+        misc.add(optixx::option<std::filesystem::path>{"E", "FILE"}
+                 .store_to(export_db)
+                 .implicit_val(default_database_file)
+                 .validate(is_non_empty)
+                 .help("Export the internal pkgsrc database to file"));
+        misc.add(optixx::flag{"xml"}
+                 .hidden()
+                 .help("Export database as XML"));
+        misc.add(optixx::option<std::filesystem::path>{"I", "FILE"}
+                 .store_to(import_db)
+                 .implicit_val(default_database_file)
+                 .validate(is_non_empty)
+                 .help("Import the internal pkgsrc database from file"));
 
-        _op.parse(argc, argv);
+        auto& mods = _opts.add(optixx::group{"Modifiers"});
+        mods.add(optixx::option<std::filesystem::path>{"P", "DIR"}
+                 .store_to(PKGSRCDIR)
+                 .validate(is_non_empty)
+                 .help("Set PKGSRCDIR"));
+        auto& D = mods.add(optixx::flag{"D"}
+                           .hidden()
+                           .help("Debug makefile and glob parsing"));
+        mods.add(optixx::flag{"L"}.store_to(list_makefiles).help("List each Makefile when scanned"));
 
-        if (E->is_set()) {
-            export_db = E->value();
-        }
-
-        if (I->is_set()) {
-            import_db = I->value();
-        }
-
-        if (P->is_set()) {
-            PKGSRCDIR = P->value();
-        }
-
-        if (auto const& unknowns = _op.unknown_options(); !unknowns.empty()) {
-            throw std::runtime_error{
-                "unknown options: " + pkgxx::shell_args(unknowns).string()};
-        }
+        auto& makefiles = _opts.add(optixx::positional<std::vector<std::string>>{});
+        _opts.parse(argc, argv);
 
         // -D is unsupported and ignored, but it takes any number of
-        // arguments. Allow non-options in this case.
-        if (auto const& non_opts = _op.non_option_args(); !non_opts.empty() && !D->is_set()) {
+        // arguments. Only allow positional arguments in this case.
+        if (auto const& args = makefiles.value(); !args.empty() && !D) {
             throw std::runtime_error{
-                "unknown arguments: " + pkgxx::shell_args(non_opts).string()};
+                "Unknown arguments: " + pkgxx::shell_args(args).string()};
         }
-    }
-
-    void
-    options::usage() const {
-        auto const& progbase = _progname.filename().string();
-        std::cerr
-            << "Usage: " << progbase << " [options] [makefiles]" << std::endl
-            << std::endl
-            << _op.help();
     }
 }

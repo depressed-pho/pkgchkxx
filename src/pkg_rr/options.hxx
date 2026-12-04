@@ -3,16 +3,15 @@
 #include <exception>
 #include <filesystem>
 #include <optional>
+#include <optixx/optixx.hxx>
 #include <pkgxx/numeral.hxx>
 #include <pkgxx/pkgname.hxx>
-#include <popl.hpp>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace pkg_rr {
     struct options {
-        /// Throws \c popl::invalid_option on failure.
         options(int argc, char* const argv[]);
 
         bool help;                                              // -h
@@ -31,10 +30,9 @@ namespace pkg_rr {
         std::unordered_set<pkgxx::pkgbase> no_check;            // -x
 
         // Does *not* exit the program.
-        void usage();
+        void usage(std::ostream&) const;
 
     private:
-        std::filesystem::path _progname;
-        popl::OptionParser _op;
+        optixx::options _opts;
     };
 }

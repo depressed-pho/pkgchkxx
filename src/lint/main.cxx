@@ -45,7 +45,7 @@ int main(int argc, char* argv[]) {
         lint::environment env(opts);
 
         if (opts.help) {
-            opts.usage();
+            opts.usage(std::cout);
             return 0;
         }
 
@@ -91,7 +91,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         else {
-            opts.usage();
+            opts.usage(std::cerr);
             return 1;
         }
     }

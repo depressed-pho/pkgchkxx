@@ -11,7 +11,7 @@ int main(int argc, char* argv[]) {
         pkg_rr::environment env(opts);
 
         if (opts.help) {
-            opts.usage();
+            opts.usage(std::cout);
             return 0;
         }
 
