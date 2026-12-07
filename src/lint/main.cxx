@@ -11,6 +11,9 @@
 #include "lintdb.hxx"
 #include "options.hxx"
 
+// FIXME: remove these
+#include <bmake/parser.hxx>
+
 namespace tty = pkgxx::tty;
 
 namespace {
@@ -49,6 +52,12 @@ int main(int argc, char* argv[]) {
             opts.usage(std::cout);
             return 0;
         }
+
+        // FIXME: delete this
+        auto mak = bmake::parse("/home/pho/tmp/test.mk");
+        //auto mak = bmake::parse("/usr/pkgsrc/archivers/lzip/Makefile");
+        //auto mak = bmake::parse("/usr/pkgsrc/mk/bsd.pkg.mk");
+        std::cout << mak << std::endl;
 
         pkgxx::varcache(env.PKGSRCDIR.get())
             .default_vars()
