@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cassert>
-#include <cereal/cereal.hpp>
 #include <iomanip>
 #include <optional>
 #include <ostream>
@@ -56,7 +55,8 @@ namespace pkgxx {
     /** A class that represents a PKGBASE. */
     struct pkgbase: ordered<pkgbase> {
         /** Constructing an empty PKGBASE is not disallowed but is
-         * discouraged, because it's not a valid PKGBASE.
+         * unrecommended, because it's not a valid PKGBASE. Don't do it
+         * unless absolutely necessary.
          */
         pkgbase() = default;
 
@@ -310,11 +310,6 @@ namespace pkgxx {
      * PKGVERSION.
      */
     struct pkgname: ordered<pkgname> {
-        /** Constructing an empty PKGNAME is not disallowed but is
-         * discouraged, because it's not a valid PKGNAME.
-         */
-        pkgname() = default;
-
         /** Parse a PKGNAME string e.g. <tt>foo-1.0</tt>. Throws \ref
          * pkgxx::bad_pkgname if it's malformed.
          */
@@ -332,20 +327,6 @@ namespace pkgxx {
             std::stringstream ss;
             ss << *this;
             return ss.str();
-        }
-
-        /** Serialise the PKGNAME. */
-        template <typename Archive>
-        std::string
-        save_minimal(Archive&) const {
-            return string();
-        }
-
-        /** Deserialise the PKGNAME. */
-        template <typename Archive>
-        void
-        load_minimal(Archive const&, std::string const& name) {
-            *this = pkgname{name};
         }
 
         /// \ref pkgname equality.

@@ -263,11 +263,6 @@ namespace pkgxx {
             glob
             >;
 
-        /// Construct an invalid pattern. Don't do this unless absolutely
-        /// necessary.
-        explicit pkgpattern()
-            : pkgpattern(std::string_view{""}) {}
-
         /// Parse a package name pattern string.
         explicit pkgpattern(std::string const& patstr)
             : pkgpattern(std::string_view{patstr}) {}
@@ -322,20 +317,6 @@ namespace pkgxx {
             std::stringstream ss;
             ss << *this;
             return ss.str();
-        }
-
-        /// Serialise the pattern.
-        template <typename Archive>
-        std::string
-        save_minimal(Archive&) const {
-            return string();
-        }
-
-        /// Deserialise the pattern.
-        template <typename Archive>
-        void
-        load_minimal(Archive const&, std::string const& pat) {
-            *this = pkgpattern{pat};
         }
 
         /// Print a string representation of \ref pkgpattern to an output

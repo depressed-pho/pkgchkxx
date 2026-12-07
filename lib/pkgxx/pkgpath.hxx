@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cereal/cereal.hpp>
 #include <exception>
 #include <filesystem>
 #include <optional>
@@ -29,11 +28,6 @@ namespace pkgxx {
      * sub-directory.
      */
     struct pkgpath {
-        /** Constructing an empty PKGPATH is not disallowed but is
-         * discouraged, because it's not a valid PKGPATH.
-         */
-        pkgpath() = default;
-
         /** Parse a PKGPATH string. */
         pkgpath(std::string_view const& dir);
 
@@ -67,20 +61,6 @@ namespace pkgxx {
         /** Convert a PKGPATH into a relative \c path object. */
         operator std::filesystem::path () const {
             return std::filesystem::path(category) / subdir;
-        }
-
-        /** Serialise the PKGPATH. */
-        template <typename Archive>
-        std::string
-        save_minimal(Archive&) const {
-            return string();
-        }
-
-        /** Deserialise the PKGPATH. */
-        template <typename Archive>
-        void
-        load_minimal(Archive const&, std::string const& path) {
-            *this = pkgpath{path};
         }
 
         /** Print the string representation of PKGPATH to an output
