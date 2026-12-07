@@ -287,20 +287,21 @@ namespace pkg_rr {
                             auto build_info  = pkgxx::build_info(PKG_INFO, unsafe_pkg);
                             auto unsafe_path = build_info.find("PKGPATH");
                             assert(unsafe_path != build_info.end());
-                            unsafe_pkgs.lock()->emplace(unsafe_pkg.base, unsafe_path->second);
+                            unsafe_pkgs.lock()->emplace(
+                                unsafe_pkg.base, std::move(unsafe_path->second));
                         });
                 }
                 else {
                     n.start_soon(
                         [&, unsafe_pkg = std::move(unsafe_pkg)]() {
-                            std::optional<pkgxx::pkgpath> unsafe_path;
-                            for (auto const& [var, value]: pkgxx::build_info(PKG_INFO, unsafe_pkg)) {
-                                if (var == "PKGPATH") {
-                                    unsafe_path.emplace(value);
-                                }
-                                else if (var == UNSAFE_VAR && pkgxx::ci_equal(value, "yes")) {
-                                    assert(unsafe_path.has_value());
-                                    unsafe_pkgs.lock()->emplace(unsafe_pkg.base, *unsafe_path);
+                            auto build_info  = pkgxx::build_info(PKG_INFO, unsafe_pkg);
+                            auto unsafe_path = build_info.find("PKGPATH");
+                            assert(unsafe_path != build_info.end());
+
+                            for (auto const& [var, value]: build_info) {
+                                if (var == UNSAFE_VAR && pkgxx::ci_equal(value, "yes")) {
+                                    unsafe_pkgs.lock()->emplace(
+                                        unsafe_pkg.base, std::move(unsafe_path->second));
                                 }
                             }
                         });
