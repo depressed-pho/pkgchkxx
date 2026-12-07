@@ -10,30 +10,32 @@ namespace pkg_rr {
     package_scanner::~package_scanner() noexcept(false) {
         {
             pkgxx::nursery n(_concurrency);
-            for (auto const& name: pkgxx::installed_pkgnames(_pkg_info)) {
+            for (auto&& name: pkgxx::installed_pkgnames(_pkg_info)) {
                 n.start_soon(
                     [&, name = std::move(name)]() {
-                        std::optional<pkgxx::pkgpath> path;
-                        for (auto const& [var, value]: pkgxx::build_info(_pkg_info, name)) {
-                            if (var == "PKGPATH") {
-                                path.emplace(value);
-                            }
-                            else {
-                                for (auto& axis: _axes) {
-                                    auto&       result  = std::get<1>(axis);
-                                    auto const& flag    = std::get<2>(axis);
-                                    auto const& exclude = std::get<3>(axis);
+                        auto const bi   = pkgxx::build_info(_pkg_info, name);
+                        auto const path = bi.find("PKGPATH");
+                        if (path == bi.end()) {
+                            throw std::runtime_error{
+                                "Package " + name.string() +
+                                " has no PKGPATH, which means some changes in the"
+                                " pkgsrc infrastructure broke pkgrrxx and now it"
+                                " needs to be fixed"};
+                        }
+                        for (auto const& [var, value]: bi) {
+                            for (auto& axis: _axes) {
+                                auto&       result  = std::get<1>(axis);
+                                auto const& flag    = std::get<2>(axis);
+                                auto const& exclude = std::get<3>(axis);
 
-                                    if (exclude.count(name.base) > 0) {
-                                        // The user wants the package to be
-                                        // excluded from the result
-                                        // regardless of what flags it has.
-                                        continue;
-                                    }
-                                    else if (var == flag && pkgxx::ci_equal(value, "yes")) {
-                                        assert(path.has_value());
-                                        result.lock()->emplace(name.base, *path);
-                                    }
+                                if (exclude.count(name.base) > 0) {
+                                    // The user wants the package to be
+                                    // excluded from the result regardless
+                                    // of what flags it has.
+                                    continue;
+                                }
+                                else if (var == flag && pkgxx::ci_equal(value, "yes")) {
+                                    result.lock()->emplace(name.base, path->second);
                                 }
                             }
                         }
