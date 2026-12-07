@@ -41,6 +41,7 @@ AX_APPEND_COMPILE_FLAGS([ dnl
     -Wall dnl
     -Wextra dnl
     -Wconversion dnl
+    -Wno-non-template-friend dnl
     -Wpedantic dnl
     -Wsuggest-attribute=cold dnl
     -Wsuggest-attribute=const dnl
