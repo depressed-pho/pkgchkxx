@@ -30,7 +30,8 @@ namespace pkg_rr {
                                     continue;
                                 }
                                 else if (var == flag && pkgxx::ci_equal(value, "yes")) {
-                                    result.lock()->emplace(name.base, std::move(path->second));
+                                    // MUST NOT move the path here. Copy it.
+                                    result.lock()->emplace(name.base, path->second);
                                 }
                             }
                         }

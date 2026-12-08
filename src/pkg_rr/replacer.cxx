@@ -266,7 +266,7 @@ namespace pkg_rr {
         pkgxx::guarded<todo_type> unsafe_pkgs;
         {
             pkgxx::nursery n(opts.concurrency);
-            for (auto const& unsafe_pkg: pkgxx::who_requires(PKG_INFO, base)) {
+            for (auto&& unsafe_pkg: pkgxx::who_requires(PKG_INFO, base)) {
                 if (UNSAFE_TODO.count(unsafe_pkg.base) > 0) {
                     // Already in the set. Skip it.
                     continue;
@@ -295,14 +295,20 @@ namespace pkg_rr {
                     n.start_soon(
                         [&, unsafe_pkg = std::move(unsafe_pkg)]() {
                             auto build_info  = pkgxx::build_info(PKG_INFO, unsafe_pkg);
+
                             auto unsafe_path = build_info.find("PKGPATH");
                             assert(unsafe_path != build_info.end());
 
-                            for (auto const& [var, value]: build_info) {
-                                if (var == UNSAFE_VAR && pkgxx::ci_equal(value, "yes")) {
-                                    unsafe_pkgs.lock()->emplace(
-                                        unsafe_pkg.base, std::move(unsafe_path->second));
-                                }
+#if __cplusplus >= 202002L
+                            auto unsafe_var  = build_info.find(UNSAFE_VAR);
+#else
+                            auto unsafe_var  = build_info.find(std::string{UNSAFE_VAR});
+#endif
+                            if (unsafe_var != build_info.end() &&
+                                pkgxx::ci_equal(unsafe_var->second, "yes")) {
+
+                                unsafe_pkgs.lock()->emplace(
+                                    unsafe_pkg.base, std::move(unsafe_path->second));
                             }
                         });
                 }
