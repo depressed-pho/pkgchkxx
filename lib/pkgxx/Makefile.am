@@ -21,6 +21,7 @@ libpkgxx_la_SOURCES = \
 	pkgname.cxx pkgname.hxx \
 	pkgpath.cxx pkgpath.hxx \
 	pkgpattern.cxx pkgpattern.hxx \
+	process.hxx \
 	progress_bar.cxx progress_bar.hxx \
 	rusage.hxx \
 	shell_args.hxx shell_args.cxx \

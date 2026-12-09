@@ -1,10 +1,14 @@
+#include <atomic>
+#include <csignal>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <pkgxx/config.h>
+#include <pkgxx/process.hxx>
 #include <pkgxx/progress_bar.hxx>
 #include <pkgxx/shell_args.hxx>
+#include <pkgxx/signal.hxx>
 #include <pkgxx/string_algo.hxx>
 
 #include "pkg_chk/check.hxx"
@@ -16,6 +20,13 @@ namespace fs = std::filesystem;
 namespace tty = pkgxx::tty;
 
 namespace {
+    volatile std::atomic<pkgxx::csignal> signal_got;
+
+    void
+    termination_signal_handler(int sig) {
+        signal_got = sig;
+    }
+
     struct replace_failed: public std::runtime_error {
         using std::runtime_error::runtime_error;
     };
@@ -138,7 +149,24 @@ namespace pkg_rr {
 
     void
     rolling_replacer::run() {
-        while (!REPLACE_TODO.empty()) {
+        /* While we're in this function, we catch certain signals that
+         * would normally terminate the process. Instead of dying
+         * immediately, we wait for our children to terminate, call
+         * report(), and then die. Unlike interactive shells, child
+         * processes that we spawn are supposed to be non-interactive and
+         * therefore shouldn't repurpose those signals, so we go on the WUE
+         * way as described in https://www.cons.org/cracauer/sigint.html
+         */
+        for (int const sig: {SIGHUP, SIGINT, SIGQUIT, SIGTERM}) {
+            /* We don't restore the sigaction upon returning, which should
+             * be okay, because the process is going to terminate anyway.
+             */
+            pkgxx::csigaction sa;
+            sa.handler() = termination_signal_handler;
+            sa.install(sig);
+        }
+
+        while (!REPLACE_TODO.empty() && !signal_got.load()) {
             auto [base, path] = choose_one();
             try {
                 if (DEPENDS_CHECKED.count(base)) {
@@ -164,13 +192,22 @@ namespace pkg_rr {
             catch (replace_failed const& e) {
                 FAILED.push_back(base);
 
-                if (opts.continue_on_errors) {
+                if (signal_got.load()) {
+                    /* We got a signal presumably while waiting for our
+                     * children to exit. This is not a pkgsrc issue.
+                     */
                     env.error() << e.what() << std::endl;
+                    break;
                 }
                 else {
-                    abort([&](auto& out) {
-                        out << e.what() << std::endl;
-                    });
+                    if (opts.continue_on_errors) {
+                        env.error() << e.what() << std::endl;
+                    }
+                    else {
+                        abort([&](auto& out) {
+                            out << e.what() << std::endl;
+                        });
+                    }
                 }
             }
 
@@ -185,8 +222,22 @@ namespace pkg_rr {
             dump_todo();
             env.vsleep(2s);
         }
-        env.msg() << "No more packages to replace; done." << std::endl;
+
+        if (REPLACE_TODO.empty()) {
+            env.msg() << "No more packages to replace; done." << std::endl;
+        }
         report();
+
+        if (auto sig = signal_got.load(); sig) {
+            env.error() << "Got a " << sig << std::endl;
+
+            // Restore the sigaction to SIG_DFL;
+            pkgxx::csigaction{}.install(sig);
+
+            // Tell our parent that we died of the signal by killing
+            // ourselves with the same signal we got.
+            pkgxx::ckill(pkgxx::cgetpid(), sig);
+        }
     }
 
     std::future<rolling_replacer::todo_type>
@@ -638,60 +689,62 @@ namespace pkg_rr {
             argv.push_back(var + '=' + value);
         }
 
-        if (opts.dry_run) {
-            env.msg() << tty::faint("Would run: "_ch << pkgxx::shell_args(argv))
-                      << std::endl;
-        }
-        else if (opts.log_dir) {
-            auto const version  = DEPENDS_CHECKED.find(base);
-            assert(version != DEPENDS_CHECKED.end());
-            auto const log_dir  = *opts.log_dir / static_cast<fs::path>(path).parent_path();
-            auto const log_file = log_dir / pkgxx::pkgname(base, version->second).string();
-            fs::create_directories(log_dir);
-
-            std::ofstream log_out(log_file, std::ios_base::app);
-            if (!log_out) {
-                throw std::system_error(
-                    errno, std::generic_category(), "Failed to open " + log_file.string());
+        try {
+            if (opts.dry_run) {
+                env.msg() << tty::faint("Would run: "_ch << pkgxx::shell_args(argv))
+                          << std::endl;
             }
-            log_out.exceptions(std::ios_base::badbit);
+            else if (opts.log_dir) {
+                auto const version  = DEPENDS_CHECKED.find(base);
+                assert(version != DEPENDS_CHECKED.end());
+                auto const log_dir  = *opts.log_dir / static_cast<fs::path>(path).parent_path();
+                auto const log_file = log_dir / pkgxx::pkgname(base, version->second).string();
+                fs::create_directories(log_dir);
 
-            using namespace na::literals;
-            pkgxx::harness make(
-                CFG_BMAKE, argv,
-                "stdin_action"_na  = pkgxx::harness::fd_action::inherit,
-                "stdout_action"_na = pkgxx::harness::fd_action::pipe,
-                "stderr_action"_na = pkgxx::harness::fd_action::merge_with_stdout);
-
-            std::array<char, 1024> buf;
-            using traits = std::decay_t<decltype(make.cin())>::traits_type;
-            while (true) {
-                if (auto const n_read = make.cout().readsome(buf.data(), buf.size()); n_read > 0) {
-                    std::cout.write(buf.data(), n_read);
-                    log_out.write(buf.data(), n_read);
+                std::ofstream log_out(log_file, std::ios_base::app);
+                if (!log_out) {
+                    throw std::system_error(
+                        errno, std::generic_category(), "Failed to open " + log_file.string());
                 }
-                else if (traits::eq_int_type(make.cout().peek(), traits::eof())) {
-                    // There were no characters readily available, and even
-                    // peek() could not get more.
-                    break;
+                log_out.exceptions(std::ios_base::badbit);
+
+                using namespace na::literals;
+                pkgxx::harness make(
+                    CFG_BMAKE, argv,
+                    "stdin_action"_na  = pkgxx::harness::fd_action::inherit,
+                    "stdout_action"_na = pkgxx::harness::fd_action::pipe,
+                    "stderr_action"_na = pkgxx::harness::fd_action::merge_with_stdout);
+
+                std::array<char, 1024> buf;
+                using traits = std::decay_t<decltype(make.cin())>::traits_type;
+                while (true) {
+                    if (auto const n_read = make.cout().readsome(buf.data(), buf.size()); n_read > 0) {
+                        std::cout.write(buf.data(), n_read);
+                        log_out.write(buf.data(), n_read);
+                    }
+                    else if (traits::eq_int_type(make.cout().peek(), traits::eof())) {
+                        // There were no characters readily available, and
+                        // even peek() could not get more.
+                        break;
+                    }
                 }
             }
-
-            if (make.wait_exit().status != 0) {
-                throw replace_failed("Command failed: " + pkgxx::shell_args(std::move(argv)).string());
+            else {
+                using namespace na::literals;
+                pkgxx::harness make(
+                    CFG_BMAKE, argv,
+                    "stdin_action"_na  = pkgxx::harness::fd_action::inherit,
+                    "stdout_action"_na = pkgxx::harness::fd_action::inherit,
+                    "stderr_action"_na = pkgxx::harness::fd_action::inherit);
             }
         }
-        else {
-            using namespace na::literals;
-            pkgxx::harness make(
-                CFG_BMAKE, argv,
-                "stdin_action"_na  = pkgxx::harness::fd_action::inherit,
-                "stdout_action"_na = pkgxx::harness::fd_action::inherit,
-                "stderr_action"_na = pkgxx::harness::fd_action::inherit);
-
-            if (make.wait_exit().status != 0) {
-                throw replace_failed("Command failed: " + pkgxx::shell_args(std::move(argv)).string());
-            }
+        catch (pkgxx::process_terminated_unexpectedly const& e) {
+            // Failing to spawn the make is a hard error that we don't want
+            // to catch here, but as long as we could spawn it, the make
+            // dying is a soft error that we'd want to handle
+            // gracefully. It died most likely due to some kind of package
+            // build errors.
+            throw replace_failed{e.what()};
         }
     }
 

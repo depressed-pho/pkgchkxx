@@ -31,6 +31,53 @@ namespace {
 }
 
 namespace pkgxx {
+    std::optional<std::string>
+    csignal::name() const noexcept {
+#if defined(HAVE_SIG2STR)
+        /* IEEE Std 1003.1-2024, but very few OSes have this one. FreeBSD
+         * and SunOS seem to have this. */
+        char str[SIG2STR_MAX];
+        if (sig2str(_sig, str) == 0) {
+            // We can't return a string_view because of this.
+            return std::make_optional<std::string>(str);
+        }
+
+#elif defined(HAVE_SIGNALNAME)
+        /* Probably NetBSD only; the best way to obtain the name. */
+        if (auto const str = signalname(_sig); str) {
+            return std::make_optional<std::string>(str);
+        }
+
+#elif defined(HAVE_SIGABBREV_NP)
+        /* Linux. As good as NetBSD signalname(3). */
+        if (auto const str = sigabbrev_np(_sig); str) {
+            return std::make_optional<std::string>(str);
+        }
+
+#elif defined(HAVE_DECL_SYS_SIGNAME)
+        /* Darwin. A bad one. Very unsafe. We don't even know what really
+         * happens when the signal number is invalid. Hope it's not UB. */
+        if (_sig < nsig()) {
+            if (auto const str = sys_signame[_sig]; str) {
+                return std::make_optional<std::string>(str);
+            }
+        }
+#endif
+
+        /* All hope is lost. */
+        return std::nullopt;
+    }
+
+    std::ostream&
+    operator<< (std::ostream& out, csignal const& sig) {
+        if (sig.name()) {
+            return out << "SIG" << *sig.name();
+        }
+        else {
+            return out << "signal " << static_cast<int>(sig);
+        }
+    }
+
     [[gnu::pure]] bool
     csigset::iterator::operator== (iterator const& other) const noexcept {
         if (_cur.has_value()) {
@@ -245,6 +292,13 @@ namespace pkgxx {
         return tmp;
     }
 
+    void
+    ckill(pid_t const pid, csignal const& sig) {
+        if (kill(pid, sig) == -1) {
+            throw std::system_error(errno, std::generic_category(), "kill");
+        }
+    }
+
     std::unique_ptr<csiginfo_base>
     csigwaitinfo(csigset const& set) {
         siginfo_t si;
@@ -252,7 +306,7 @@ namespace pkgxx {
 #if defined(HAVE_SIGWAITINFO)
         if (sigwaitinfo(set.get(), &si) == -1) {
             // -1 is the only error it returns. On success it returns a
-            // -signal number.
+            // signal number.
             throw std::system_error(errno, std::generic_category(), "sigwaitinfo");
         }
 #else

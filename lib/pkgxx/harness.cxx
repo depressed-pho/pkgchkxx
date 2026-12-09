@@ -281,7 +281,7 @@ namespace pkgxx {
     failed_to_spawn_process::what() const noexcept {
         if (!msg) {
             std::stringstream ss;
-            ss << "Failed to spawn command \"" << cmd << "\": " << reason << std::endl
+            ss << "Failed to spawn command " << cmd << ": " << reason << std::endl
                << command_error::what();
             msg.emplace(ss.str());
         }
@@ -308,8 +308,8 @@ namespace pkgxx {
     process_died_of_signal::what() const noexcept {
         if (!msg) {
             std::stringstream ss;
-            ss << "Command \"" << cmd << "\" (pid " << pid << ") died of signal "
-               << strsignal(st.signal)
+            ss << "Command " << cmd << " (pid " << pid << ") died of "
+               << st.signal
                << (st.coredumped ? " (core dumped). " : ". ")
                << process_terminated_unexpectedly::what();
             msg.emplace(ss.str());
@@ -329,7 +329,7 @@ namespace pkgxx {
     process_exited_for_failure::what() const noexcept {
         if (!msg) {
             std::stringstream ss;
-            ss << "Command \"" << cmd << "\" (pid " << pid << ") exited with status "
+            ss << "Command " << cmd << " (pid " << pid << ") exited with status "
                << st.status << ". "
                << process_terminated_unexpectedly::what();
             msg.emplace(ss.str());

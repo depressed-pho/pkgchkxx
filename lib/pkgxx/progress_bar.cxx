@@ -14,7 +14,7 @@
 #include "tty.hxx"
 
 namespace {
-    std::sig_atomic_t got_SIGWINCH = false;
+    volatile std::sig_atomic_t got_SIGWINCH = false;
 
     std::once_flag sigwinch_handler_installed;
 

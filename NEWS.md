@@ -7,6 +7,8 @@
   fork/exec that pkgsrc does. The cache is memory-only; it's intentionally
   not serialized on disk.
 * Improved the accuracy of progress bar ETA that `pkgrrxx` displays.
+* `pkgrrxx` now prints a report when it's killed by a signal, just like it
+  does when a `make` command fails.
 
 ## 0.3.5 -- 2026-11-11
 

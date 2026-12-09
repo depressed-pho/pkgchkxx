@@ -24,6 +24,7 @@
 #pragma GCC diagnostic pop
 
 #include <pkgxx/fdstream.hxx>
+#include <pkgxx/signal.hxx>
 
 namespace pkgxx {
     static inline std::string const shell = "/bin/sh";
@@ -65,7 +66,7 @@ namespace pkgxx {
         /** The child process terminated due to a receipt of a signal.
          */
         struct signaled {
-            int signal;
+            csignal signal;
             bool coredumped;
         };
         /** A status of a terminated process. */

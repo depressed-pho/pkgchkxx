@@ -8,13 +8,47 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <ostream>
+#include <pkgxx/ordered.hxx>
 #include <signal.h>
+#include <string>
 #include <type_traits>
 #include <variant>
 
-#include <pkgxx/ordered.hxx>
-
 namespace pkgxx {
+    /** A wrapper for int that represents a signal number. When it's sent
+     * to \c std::ostream, the name of the signal (e.g. \c SIGINT) will be
+     * printed instead of a raw number.
+     */
+    struct csignal {
+        csignal()
+            : _sig{0} {}
+
+        csignal(int sig)
+            : _sig{sig} {}
+
+        csignal(csignal const&) = default;
+        csignal(csignal&&)      = default;
+
+        /** Casting the csignal to \c int unwraps the raw signal number. */
+        operator int () const noexcept {
+            return _sig;
+        }
+
+        /** Return an abbreviated name of the signal, such as \c INT, \c
+         * TERM, or \c QUIT. If the signal doesn't have a name, this
+         * returns nothing.
+         */
+        std::optional<std::string>
+        name() const noexcept;
+
+    private:
+        int _sig;
+    };
+
+    std::ostream&
+    operator<< (std::ostream& out, csignal const& sig);
+
     /** A wrapper for sigset_t */
     struct csigset {
         struct iterator : public equality_comparable<iterator> {
@@ -313,6 +347,12 @@ namespace pkgxx {
         return false;
 #endif
     }
+
+    /** A wrapper for kill(2). Raises \c std::system_error when it
+     * fails.
+     */
+    void
+    ckill(pid_t pid, csignal const& sig);
 
     /** A wrapper for sigwaitinfo(2). If the system lacks this syscall,
      * this function emulates it via sigwait(2) and always returns \ref
